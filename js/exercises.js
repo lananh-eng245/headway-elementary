@@ -173,6 +173,10 @@ const Ex = (() => {
     return el;
   }
 
+  // A line that the course recordings say is a button with a speaker; any other line is plain text
+  const line = t => Vault.spoken(t) ? `<button type="button" class="said">${esc(t)}${SPK}</button>` : `<span>${esc(t)}</span>`;
+  const hearLines = el => el.querySelectorAll('.said').forEach(x => x.addEventListener('click', () => Media.say(x.textContent)));
+
   const free = {
     note: b => h(`<aside class="note">${pic('light-bulb')}<div><h4>${md(b.t)}</h4>${b.rows.map(r => Array.isArray(r) ? `<p class="nrow">${r.map(c => `<span>${md(c)}</span>`).join('')}</p>` : `<p>${md(r)}</p>`).join('')}</div></aside>`),
     cards(b) {
@@ -182,17 +186,16 @@ const Ex = (() => {
     },
     talk(b, key) {
       const who = [...new Set(b.lines.map(l => l[0]))];
-      const el = h(`<section class="ex talk"><h4>${md(b.t)}</h4><p class="roles">Play the part of: ${who.map(w => `<button type="button" class="chip" aria-pressed="false">${esc(w)}</button>`).join('')}<button type="button" class="btn ghost playall">Play the whole conversation</button></p><div class="chat">${b.lines.map(([w, t]) => `<div class="msg m${who.indexOf(w) % 2}" data-w="${esc(w)}"><b>${esc(w)}</b><button type="button">${esc(t)}</button></div>`).join('')}</div></section>`);
+      const el = h(`<section class="ex talk"><h4>${md(b.t)}</h4><p class="roles">Play the part of: ${who.map(w => `<button type="button" class="chip" aria-pressed="false">${esc(w)}</button>`).join('')}</p><div class="chat">${b.lines.map(([w, t]) => `<div class="msg m${who.indexOf(w) % 2}" data-w="${esc(w)}"><b>${esc(w)}</b><button type="button">${esc(t)}${Vault.spoken(t) ? SPK : ''}</button></div>`).join('')}</div></section>`);
       const ms = [...el.querySelectorAll('.msg')];
       ms.forEach((m, i) => m.lastElementChild.onclick = () => { m.classList.remove('hide'); Media.say(b.lines[i][1]); });
       el.querySelectorAll('.roles .chip').forEach(c => c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; el.querySelectorAll('.roles .chip').forEach(x => x.setAttribute('aria-pressed', on && x === c)); ms.forEach(m => m.classList.toggle('hide', on && m.dataset.w === c.textContent)); App.save(key, { done: 1 }); });
-      el.querySelector('.playall').onclick = () => { const go = i => { ms.forEach((m, j) => m.classList.toggle('now', i === j)); if (i < ms.length && el.isConnected) Media.say(b.lines[i][1], () => go(i + 1)); }; go(0); App.save(key, { done: 1 }); };
       el.append(Media.recorder());
       return el;
     },
     speak(b, key) {
-      const el = h(`<section class="ex speak"><h4>${md(b.t)}</h4><ul>${b.items.map(q => `<li>${pic('speech-balloon')}<button type="button">${esc(q)}</button></li>`).join('')}</ul>${b.hint ? `<details><summary>Ideas for your answer</summary><p>${md(b.hint)}</p></details>` : ''}</section>`);
-      el.querySelectorAll('li button').forEach((x, i) => x.onclick = () => Media.say(b.items[i]));
+      const el = h(`<section class="ex speak"><h4>${md(b.t)}</h4><ul>${b.items.map(q => `<li>${pic('speech-balloon')}${line(q)}</li>`).join('')}</ul>${b.hint ? `<details><summary>Ideas for your answer</summary><p>${md(b.hint)}</p></details>` : ''}</section>`);
+      hearLines(el);
       const d = h('<button class="btn">I’ve said it</button>'); const mark = () => { d.textContent = 'Done'; d.classList.add('done'); };
       if (App.saved(key)?.done) mark(); d.onclick = () => { mark(); App.save(key, { done: 1 }); };
       el.append(Media.recorder(), d);
@@ -205,8 +208,8 @@ const Ex = (() => {
       return el;
     },
     read(b) {
-      const el = h(`<article class="read"><h4>${md(b.t)}</h4><p>${b.text.split(/(?<=[.!?]) /).map(s => `<button type="button">${esc(s)}</button>`).join(' ')}</p><small>Tap a sentence to hear it</small></article>`);
-      el.querySelectorAll('button').forEach(x => x.onclick = () => Media.say(x.textContent));
+      const el = h(`<article class="read"><h4>${md(b.t)}</h4><p>${b.text.split(/(?<=[.!?]) /).map(line).join(' ')}</p></article>`);
+      hearLines(el);
       return el;
     },
     figs: b => { const el = h(`<div class="figs n${b.ids.length}">${b.ids.map(i => `<button type="button" aria-label="Make the picture bigger">${photo(i)}</button>`).join('')}</div>`); el.querySelectorAll('button').forEach(x => x.onclick = () => zoom(x.firstElementChild)); return el; },

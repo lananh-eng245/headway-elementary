@@ -38,7 +38,7 @@ const App = (() => {
   }
 
   const top = () => `<header class="top"><a href="#home" class="brand"><i class="chev"></i>Headway Elementary</a><button class="btn ghost lock">Lock</button></header>`;
-  const foot = `<footer class="foot"><p>A personal self-study site. The exercises are newly written and follow the order of Headway Elementary, 5th edition. The recordings are the 5th edition Student’s Book audio, copyright Oxford University Press. New words use real voices cut from those recordings; newly written conversations use a computer voice. Icons: Fluent Emoji by Microsoft, MIT licence.</p></footer>`;
+  const foot = `<footer class="foot"><p>A personal self-study site. The exercises are newly written and follow the order of Headway Elementary, 5th edition. The recordings are the 5th edition Student’s Book audio, copyright Oxford University Press. Every voice on this site is a real voice from those recordings; a line without a speaker sign is there to read and say yourself. Icons: Fluent Emoji by Microsoft, MIT licence.</p></footer>`;
 
   // Unit list drawn like the Student's Book contents: number column, title bar with page, photo
   const PAGE = [9, 19, 29, 39, 49, 59, 69, 79, 89, 99, 109, 119];
