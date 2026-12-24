@@ -25,21 +25,25 @@ const Ex = (() => {
 
   // Each builder gets (data, key, saved) and returns {body, read, mark(show), clear}
   const kinds = {
-    gap({ items, bank }, key, sv) {
-      const fields = [];
+    gap({ items, bank, chat }, key, sv) {
+      const fields = [], who = [];
       const body = h('<div></div>');
       if (bank) body.append(h(`<p class="bank">${mix(bank, key).map(w => `<button type="button" class="chip">${esc(w)}</button>`).join('')}</p>`));
-      const ol = h('<ol class="items"></ol>'); body.append(ol);
+      const ol = h(chat ? '<div class="items hear"></div>' : '<ol class="items"></ol>'); body.append(ol);
       items.forEach(t => {
-        const li = h('<li></li>');
-        t = numbered(li, t);
+        if (chat && t.startsWith('== ')) return ol.append(h(`<h5>${/^\d+$/.test(t.slice(3)) ? 'Conversation ' : ''}${esc(t.slice(3))}</h5>`));
+        let li;
+        if (chat) {   // "Name: what they say", "~ told in our own words", "3: a line with its number"
+          const m = /^(~|[^:[]{1,24}:) /.exec(t), n = m && m[1] !== '~' ? m[1].slice(0, -1) : ''; if (m) t = t.slice(m[0].length);
+          if (n && !who.includes(n)) who.push(n);
+          const row = h(`<div class="${n ? 'say s' + who.indexOf(n) % 4 : 'told'}">${n ? `<b>${esc(n)}</b>` : ''}<p></p></div>`); ol.append(row); li = row.lastElementChild;
+        } else { li = h('<li></li>'); ol.append(li); t = numbered(li, t); }
         t.split(/(\[[^\]]+\])/).forEach(p => {
           if (p[0] !== '[') return li.insertAdjacentHTML('beforeend', md(p));
           const ans = p.slice(1, -1), i = h(`<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Gap">`);
           i.style.width = Math.max(4.5, Math.max(...ans.split('|').map(a => a.length)) * .72 + 2) + 'em';
           i.value = sv?.[fields.length] ?? ''; fields.push({ i, ans }); li.append(i, h('<em class="fix"></em>'));
         });
-        ol.append(li);
       });
       let last = fields[0]?.i;
       body.addEventListener('focusin', e => { if (e.target.matches('input')) last = e.target; });
@@ -207,11 +211,7 @@ const Ex = (() => {
       t.value = App.saved(key)?.v || ''; n(); t.oninput = () => App.save(key, { v: t.value, done: n() >= 8 ? 1 : 0 });
       return el;
     },
-    read(b) {
-      const el = h(`<article class="read"><h4>${md(b.t)}</h4><p>${b.text.split(/(?<=[.!?]) /).map(line).join(' ')}</p></article>`);
-      hearLines(el);
-      return el;
-    },
+    page: b => h(`<aside class="bpage">${pic('open-book')}<p><b>${esc(b.book)}, page${b.p.includes('–') ? 's' : ''} ${esc(b.p)}</b><span>Read ${esc(b.t)} in your ${b.book === 'Worksheet' ? 'worksheet' : 'book'}, then do the exercises here.</span></p></aside>`),
     figs: b => { const el = h(`<div class="figs n${b.ids.length}">${b.ids.map(i => `<button type="button" aria-label="Make the picture bigger">${photo(i)}</button>`).join('')}</div>`); el.querySelectorAll('button').forEach(x => x.onclick = () => zoom(x.firstElementChild)); return el; },
     audio: b => Media.audio(b.id, b.c),
     video: b => Media.video(b.id, b.c),

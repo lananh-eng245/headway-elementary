@@ -38,7 +38,7 @@ const App = (() => {
   }
 
   const top = () => `<header class="top"><a href="#home" class="brand"><i class="chev"></i>Headway Elementary</a><button class="btn ghost lock">Lock</button></header>`;
-  const foot = `<footer class="foot"><p>A personal self-study site. The exercises are newly written and follow the order of Headway Elementary, 5th edition. The recordings are the 5th edition Student’s Book audio, copyright Oxford University Press. Every voice on this site is a real voice from those recordings; a line without a speaker sign is there to read and say yourself. Icons: Fluent Emoji by Microsoft, MIT licence.</p></footer>`;
+  const foot = `<footer class="foot"><p>A personal self-study site. The exercises are newly written and follow the order of Headway Elementary, 5th edition. The Student’s Book recordings are the 5th edition audio. For now, the Workbook recordings and the unit videos come from the 4th edition, so some names and details are different from the book. All recordings are copyright Oxford University Press. Every voice on this site is a real voice from those recordings; a line without a speaker sign is there to read and say yourself. Icons: Fluent Emoji by Microsoft, MIT licence.</p></footer>`;
 
   // Unit list drawn like the Student's Book contents: number column, title bar with page, photo
   const PAGE = [9, 19, 29, 39, 49, 59, 69, 79, 89, 99, 109, 119];
@@ -67,8 +67,8 @@ const App = (() => {
     video: line('<path d="M6.5 3.5v17l14-8.5z"/>'),
     words: line('<circle cx="4.5" cy="6" r="2"/><circle cx="4.5" cy="12" r="2"/><circle cx="4.5" cy="18" r="2"/><path d="M9.5 6H21M9.5 12H21M9.5 18H21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'),
   };
-  const tracks = (u, k) => { const seen = new Set(); return BKS.flatMap(bk => u[bk].flatMap(p => p.b.filter(b => b.k === k && !seen.has(b.id) && seen.add(b.id)).map(b => [bk, b]))); };
-  const path = u => [['acts', 'Activities', 'Do the exercises'], ['audio', 'Audio', `${tracks(u, 'audio').length} recordings`], ['video', 'Video', `${tracks(u, 'video').length} videos`], ['words', 'Wordlist', `${u.words.reduce((n, g) => n + g[1].length, 0)} new words`]].filter(x => x[0] !== 'video' || tracks(u, 'video').length);
+  const tracks = (u, k) => { const seen = new Set(); return (k === 'audio' ? ['wb'] : BKS).flatMap(bk => u[bk].flatMap(p => p.b.filter(b => b.k === k && !seen.has(b.id) && seen.add(b.id)).map(b => [bk, b]))); };
+  const path = u => [['acts', 'Activities', 'Do the exercises'], ['audio', 'Audio', `${tracks(u, 'audio').length} recordings`], ['video', 'Video', 'Watch the unit video'], ['words', 'Wordlist', `${u.words.reduce((n, g) => n + g[1].length, 0)} new words`]].filter(x => x[0] !== 'video' || tracks(u, 'video').length);
   const goTo = id => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
   let target;   // where to scroll once the other book has been drawn
   const visit = (u, bk, id, now) => { if (bk === now) return goTo(id); target = id; location.hash = `#u${u.n}-${bk}`; };
@@ -110,8 +110,10 @@ const App = (() => {
       if (k === 'words') return goTo('words');
       if (open) return;
       list.dataset.k = k; list.hidden = false;
-      list.innerHTML = tracks(u, k).map(([b2, x]) => `<button data-b="${b2}" data-id="m-${x.id}">${esc(x.c)}<small>${BOOK[b2]}</small></button>`).join('');
-      list.querySelectorAll('button').forEach(x => x.onclick = () => visit(u, x.dataset.b, x.dataset.id, bk));
+      list.replaceChildren();
+      if (k === 'video') tracks(u, k).forEach(([, x]) => list.append(Media.video(x.id, x.c)));
+      list.insertAdjacentHTML('beforeend', tracks(u, k).map(([b2, x]) => `<button data-b="${b2}" data-id="m-${x.id}">${k === 'video' ? 'Questions about the video' : esc(x.c)}<small>${BOOK[b2]}</small></button>`).join(''));
+      list.querySelectorAll('[data-b]').forEach(x => x.onclick = () => visit(u, x.dataset.b, x.dataset.id, bk));
     });
     showPics();
     repaint = () => {
