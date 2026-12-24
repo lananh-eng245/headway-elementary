@@ -1,7 +1,7 @@
 # Headway Elementary
 
-Website tự học tiếng Anh giao tiếp, 12 unit, mỗi unit học Student's Book rồi Workbook.
+A self-study English website: 12 units, each with a Student's Book path, a Workbook and Worksheets.
 
-- Bài học, hình, audio và video nằm trong `d/` và đã được mã hóa (AES-256-GCM). Cần mật khẩu để mở.
-- Không đưa mật khẩu hay file gốc lên repo này.
-- Hình minh họa: Fluent Emoji của Microsoft (MIT).
+- Lessons, pictures and recordings are in `d/` and encrypted (AES-256-GCM). A password is needed to open them.
+- Never add the password or original files to this repository.
+- Icons: Fluent Emoji by Microsoft (MIT).

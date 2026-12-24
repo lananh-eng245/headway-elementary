@@ -3,8 +3,14 @@ const Ex = (() => {
   const { h, esc } = UI;
   const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
   // '@10.5' is a picture cut from the book; it is decrypted when it comes near the screen
-  const photo = (r, c = '') => { const id = 'i' + r.slice(1).replace(/\W/g, '_'), [w, h] = Vault.size(id) || [4, 3]; return `<img class="ph ${c}" data-pic="${id}" width="${w}" height="${h}" alt="Hình trong sách, trang ${/\d+/.exec(r)[0]}">`; };
+  const photo = (r, c = '') => { const id = 'i' + r.slice(1).replace(/\W/g, '_'), [w, h] = Vault.size(id) || [4, 3]; return `<img class="ph ${c}" data-pic="${id}" width="${w}" height="${h}" alt="Picture from ${r[1] === 't' ? 'the worksheet' : r[1] === 'w' ? 'Workbook page ' + /\d+/.exec(r)[0] : 'page ' + /\d+/.exec(r)[0]}">`; };
+  const split = r => /^(@\S+)(?: ([\s\S]*))?$/.exec(r)?.slice(1) || [r];   // '@picture caption' -> picture, caption
   const pic = (n, c = '') => n[0] === '@' ? photo(n, c) : `<img class="${c}" src="img/ic/${n}.svg" alt="" loading="lazy">`;
+  function zoom(img) {   // the picture on its own, as big as the screen allows
+    if (!img.src) return;
+    const d = h(`<dialog class="zoom"><button type="button" aria-label="Close"><img src="${img.src}" alt="${esc(img.alt)}"></button></dialog>`);
+    d.onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+  }
   const norm = s => String(s).toLowerCase().replace(/[’‘`]/g, "'").replace(/[.,!?;:"“”]/g, '').replace(/\s+/g, ' ').trim();
   const LONG = [["i'm", 'i am'], ["he's", 'he is'], ["she's", 'she is'], ["it's", 'it is'], ["you're", 'you are'], ["we're", 'we are'], ["they're", 'they are'], ["isn't", 'is not'], ["aren't", 'are not'], ["don't", 'do not'], ["doesn't", 'does not'], ["didn't", 'did not'], ["can't", 'cannot'], ["wasn't", 'was not'], ["weren't", 'were not'], ["i'd", 'i would'], ["what's", 'what is'], ["where's", 'where is'], ["who's", 'who is'], ["there's", 'there is']];
   const long = s => LONG.reduce((t, [a, b]) => t.replace(new RegExp(`(^| )${a}(?= |$)`, 'g'), '$1' + b), norm(s));
@@ -14,6 +20,8 @@ const Ex = (() => {
 
   // "3: text" keeps the number used in the recording
   const numbered = (li, t) => { const g = /^(@\S+) /.exec(t); if (g) { li.classList.add('hasph'); li.insertAdjacentHTML('afterbegin', photo(g[1])); t = t.slice(g[0].length); } const m = /^(\d+)[:.] /.exec(t); if (!m) return t; li.value = +m[1]; return t.slice(m[0].length); };
+
+  const SPK = '<svg class="spk" viewBox="0 0 24 24" aria-label="has sound"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
   // Each builder gets (data, key, saved) and returns {body, read, mark(show), clear}
   const kinds = {
@@ -27,7 +35,7 @@ const Ex = (() => {
         t = numbered(li, t);
         t.split(/(\[[^\]]+\])/).forEach(p => {
           if (p[0] !== '[') return li.insertAdjacentHTML('beforeend', md(p));
-          const ans = p.slice(1, -1), i = h(`<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Ô trống">`);
+          const ans = p.slice(1, -1), i = h(`<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Gap">`);
           i.style.width = Math.max(4.5, Math.max(...ans.split('|').map(a => a.length)) * .72 + 2) + 'em';
           i.value = sv?.[fields.length] ?? ''; fields.push({ i, ans }); li.append(i, h('<em class="fix"></em>'));
         });
@@ -49,7 +57,7 @@ const Ex = (() => {
     pic({ items }, key, sv) {
       const body = h('<div class="pics"></div>'), f = [];
       items.forEach(([ic, ans, n], k) => {
-        const c = h(`<label class="pcard"><span class="pstack">${pic(ic).repeat(n || 1)}</span><input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Tranh ${k + 1}"><em class="fix"></em></label>`);
+        const [im, cap] = split(ic), c = h(`<label class="pcard"><span class="pstack">${pic(im).repeat(n || 1)}</span>${cap ? `<span class="cap">${md(cap)}</span>` : ''}<input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Picture ${k + 1}"><em class="fix"></em></label>`);
         const i = c.querySelector('input'); i.value = sv?.[k] ?? ''; f.push({ i, ans }); body.append(c);
       });
       return {
@@ -62,8 +70,8 @@ const Ex = (() => {
       const body = h('<ol class="items quiz"></ol>'), v = items.map((_, k) => sv?.[k] ?? null), rows = [];
       items.forEach(([q, ...op], k) => {
         const li = h(`<li><p></p><div class="opts"></div></li>`);
-        li.querySelector('p').innerHTML = md(numbered(li, q));
-        const list = op.length === 2 && op.includes('Đúng') ? ['Đúng', 'Sai'] : mix(op, key + k);
+        if (/^\d+$/.test(q)) { li.value = +q; li.firstElementChild.remove(); } else li.querySelector('p').innerHTML = md(numbered(li, q));
+        const list = op.length === 2 && op.includes('True') ? ['True', 'False'] : mix(op, key + k);
         list.forEach(o => { const b = h(`<button type="button" class="opt" aria-pressed="${v[k] === o}">${esc(o)}</button>`); b.onclick = () => { v[k] = o; [...li.querySelectorAll('.opt')].forEach(x => { x.setAttribute('aria-pressed', x === b); x.classList.remove('ok', 'no'); }); body.dispatchEvent(new Event('input', { bubbles: true })); }; li.querySelector('.opts').append(b); });
         rows.push({ li, a: op[0] }); body.append(li);
       });
@@ -74,12 +82,12 @@ const Ex = (() => {
         clear: () => { v.fill(null); rows.forEach(r => btns(r).forEach(b => { b.classList.remove('ok', 'no'); b.setAttribute('aria-pressed', false); })); },
       };
     },
-    match({ items }, key, sv) {  // tap left, then tap right
+    match({ items }, key, sv) {  // tap left, then tap right; a text that the course recordings say is heard on every tap
       const body = h('<div class="match"><div></div><div></div></div>'), [L, R] = body.children, v = items.map((_, k) => sv?.[k] ?? null);
       let cur = null;
-      const right = mix(items.map(i => i[1]), key), side = t => /^[:@]/.test(t) ? pic(t.replace(/^:/, ''), 'mic') : esc(t);
-      const lb = items.map(([a], k) => { const b = h(`<button type="button"><i></i><span>${side(a)}</span></button>`); b.onclick = () => { cur = cur === k ? null : k; draw(); }; L.append(b); return b; });
-      const rb = right.map(t => { const b = h(`<button type="button"><i></i><span>${side(t)}</span></button>`); b.onclick = () => { if (cur == null) cur = v.indexOf(t) >= 0 ? v.indexOf(t) : v.indexOf(null); if (cur < 0) return; v.forEach((x, i) => { if (x === t) v[i] = null; }); v[cur] = t; cur = v.indexOf(null); if (cur < 0) cur = null; draw(); body.dispatchEvent(new Event('input', { bubbles: true })); }; R.append(b); return b; });
+      const right = mix(items.map(i => i[1]), key), side = t => { if (/^[:@]/.test(t)) { const [im, cap] = split(t); return pic(im.replace(/^:/, ''), 'mic') + (cap ? `<span class="cap">${md(cap)}</span>` : ''); } return esc(t) + (Vault.spoken(t) ? SPK : ''); }, hear = t => Vault.spoken(t) && Media.say(t);
+      const lb = items.map(([a], k) => { const b = h(`<button type="button"><i></i><span>${side(a)}</span></button>`); b.onclick = () => { hear(a); cur = cur === k ? null : k; draw(); }; L.append(b); return b; });
+      const rb = right.map(t => { const b = h(`<button type="button"><i></i><span>${side(t)}</span></button>`); b.onclick = () => { hear(t); if (cur == null) cur = v.indexOf(t) >= 0 ? v.indexOf(t) : v.indexOf(null); if (cur < 0) return; v.forEach((x, i) => { if (x === t) v[i] = null; }); v[cur] = t; cur = v.indexOf(null); if (cur < 0) cur = null; draw(); body.dispatchEvent(new Event('input', { bubbles: true })); }; R.append(b); return b; });
       function draw() {
         lb.forEach((b, k) => { b.className = (cur === k ? 'cur ' : '') + (v[k] != null ? 'set' : ''); b.firstElementChild.textContent = k + 1; });
         rb.forEach((b, j) => { const k = v.indexOf(right[j]); b.className = k >= 0 ? 'set' : ''; b.firstElementChild.textContent = k >= 0 ? k + 1 : ''; });
@@ -91,16 +99,39 @@ const Ex = (() => {
         clear: () => { v.fill(null); cur = null; draw(); },
       };
     },
-    order({ items }, key, sv) {
+    order({ items }, key, sv) {   // tap a word to add or remove it, or drag it to any place (mouse and touch)
       const body = h('<ol class="items order"></ol>'), rows = [];
       items.forEach((t, k) => {
         const ans = t, words = t.split('|')[0].split(' '), ids = mix(words.map((_, i) => i), key + k), pickd = sv?.[k] ? [...sv[k]] : [];
         const li = h('<li><div class="line"></div><div class="pool"></div><em class="fix"></em></li>'), [ln, po, fx] = li.children;
+        const caret = h('<i class="caret"></i>');
+        const put = (i, at) => { const was = pickd.indexOf(i); if (was >= 0) pickd.splice(was, 1); if (at != null) pickd.splice(at, 0, i); draw(); body.dispatchEvent(new Event('input', { bubbles: true })); };
         const draw = () => {
-          ln.className = 'line'; fx.textContent = ''; ln.replaceChildren(...pickd.map(i => chip(i, () => pickd.splice(pickd.indexOf(i), 1))));
-          po.replaceChildren(...ids.filter(i => !pickd.includes(i)).map(i => chip(i, () => pickd.push(i))));
+          ln.className = 'line'; fx.textContent = ''; ln.replaceChildren(...pickd.map(i => chip(i, 1)));
+          po.replaceChildren(...ids.filter(i => !pickd.includes(i)).map(i => chip(i)));
         };
-        const chip = (i, f) => { const b = h(`<button type="button" class="chip">${esc(words[i])}</button>`); b.onclick = () => { f(); draw(); body.dispatchEvent(new Event('input', { bubbles: true })); }; return b; };
+        const chip = (i, inLine) => {
+          const b = h(`<button type="button" class="chip">${esc(words[i])}</button>`);
+          let drag = null, dragged = false;
+          b.onclick = () => { if (dragged) { dragged = false; return; } put(i, inLine ? null : pickd.length); };
+          b.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || !inLine) return; e.preventDefault(); const at = Math.max(0, Math.min(pickd.length - 1, pickd.indexOf(i) + d)); put(i, at); ln.children[at].focus(); };
+          const place = (x, y) => {   // position in the line under the pointer, or null outside it
+            const r = ln.getBoundingClientRect(); if (y < r.top - 30 || y > r.bottom + 14 || x < r.left - 30 || x > r.right + 30) return null;
+            const others = [...ln.querySelectorAll('.chip')].filter(c => c !== b);
+            return others.filter(c => { const q = c.getBoundingClientRect(); return y > q.bottom + 4 || (y >= q.top - 4 && x > q.left + q.width / 2); }).length;
+          };
+          b.onpointerdown = e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY }; dragged = false; b.setPointerCapture(e.pointerId); };
+          b.onpointermove = e => {
+            if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+            if (!dragged && Math.hypot(dx, dy) < 7) return;
+            dragged = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`;
+            const at = place(e.clientX, e.clientY), others = [...ln.querySelectorAll('.chip')].filter(c => c !== b);
+            if (at == null) caret.remove(); else ln.insertBefore(caret, others[at] || null);
+          };
+          b.onpointerup = e => { if (!drag) return; drag = null; caret.remove(); if (dragged) put(i, place(e.clientX, e.clientY)); };
+          b.onpointercancel = () => { drag = null; dragged = false; caret.remove(); b.classList.remove('drag'); b.style.transform = ''; };
+          return b;
+        };
         draw(); rows.push({ ln, fx, ans, pickd, draw, words }); body.append(li);
       });
       return {
@@ -115,7 +146,7 @@ const Ex = (() => {
       const po = body.firstElementChild, bins = [...body.querySelectorAll('.bin')]; let cur = 0, res = false;
       const draw = () => {
         if (cur == null || v[cur] != null) cur = v.indexOf(null);
-        po.replaceChildren(...all.map(([w], k) => [w, k]).filter(([, k]) => v[k] == null).map(([w, k]) => { const b = h(`<button type="button" class="chip${k === cur ? ' cur' : ''}">${esc(w)}</button>`); b.onclick = () => { cur = k; draw(); }; return b; }));
+        po.replaceChildren(...all.map(([w], k) => [w, k]).filter(([, k]) => v[k] == null).map(([w, k]) => { const b = h(`<button type="button" class="chip${k === cur ? ' cur' : ''}">${esc(w)}</button>`); b.onclick = () => { if (Vault.spoken(w)) Media.say(w); cur = k; draw(); }; return b; }));
         bins.forEach((b, g) => b.lastElementChild.replaceChildren(...all.map(([w, a], k) => [w, a, k]).filter(([, , k]) => v[k] === names[g]).map(([w, a, k]) => { const c = h(`<span class="chip ${res ? (a === names[g] ? 'ok' : 'no') : ''}">${esc(w)}</span>`); c.onclick = e => { e.stopPropagation(); v[k] = null; cur = k; res = false; draw(); }; return c; })));
       };
       bins.forEach((b, g) => b.onclick = () => { if (cur < 0 || cur == null) return; v[cur] = names[g]; res = false; draw(); body.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -130,11 +161,11 @@ const Ex = (() => {
 
   function checked(b, key) {
     const sv = App.saved(key), k = kinds[b.k](b, key, sv?.v);
-    const el = h(`<section class="ex"><h4>${md(b.t)}</h4><div class="acts"><button class="btn check">Kiểm tra</button><button class="btn ghost show" hidden>Xem đáp án</button><button class="btn ghost again" hidden>Làm lại</button><span class="score"></span></div></section>`);
+    const el = h(`<section class="ex"><h4>${md(b.t)}</h4><div class="acts"><button class="btn check">Check</button><button class="btn ghost show" hidden>Show answers</button><button class="btn ghost again" hidden>Try again</button><span class="score"></span></div></section>`);
     el.insertBefore(k.body, el.lastElementChild);
     const [c, s, a] = el.querySelectorAll('.btn'), sc = el.querySelector('.score');
-    const result = n => { sc.innerHTML = `${pic(n === k.n ? 'star-struck' : n >= k.n / 2 ? 'smiling-face-with-smiling-eyes' : 'flexed-biceps')}<b>${n}/${k.n}</b> ${n === k.n ? 'Tuyệt vời!' : n >= k.n / 2 ? 'Gần đúng hết rồi!' : 'Nghe lại rồi thử lần nữa nhé.'}`; s.hidden = n === k.n; a.hidden = false; };
-    c.onclick = () => { if (k.empty()) { sc.textContent = 'Bạn làm thử ít nhất một câu nhé.'; return; } const v = JSON.parse(JSON.stringify(k.read())), n = k.mark(false); result(n); App.save(key, { v, s: n, n: k.n }); };
+    const result = n => { sc.innerHTML = `${pic(n === k.n ? 'star-struck' : n >= k.n / 2 ? 'smiling-face-with-smiling-eyes' : 'flexed-biceps')}<b>${n}/${k.n}</b> ${n === k.n ? 'Excellent!' : n >= k.n / 2 ? 'Almost there!' : 'Look or listen again, then try once more.'}`; s.hidden = n === k.n; a.hidden = false; };
+    c.onclick = () => { if (k.empty()) { sc.textContent = 'Try at least one item first.'; return; } const v = JSON.parse(JSON.stringify(k.read())), n = k.mark(false); result(n); App.save(key, { v, s: n, n: k.n }); };
     s.onclick = () => { k.mark(true); s.hidden = true; };
     a.onclick = () => { k.clear(); sc.textContent = ''; s.hidden = a.hidden = true; App.save(key, { v: null }); };
     k.body.addEventListener('input', () => { sc.textContent = ''; App.save(key, { v: JSON.parse(JSON.stringify(k.read())) }); });
@@ -145,13 +176,13 @@ const Ex = (() => {
   const free = {
     note: b => h(`<aside class="note">${pic('light-bulb')}<div><h4>${md(b.t)}</h4>${b.rows.map(r => Array.isArray(r) ? `<p class="nrow">${r.map(c => `<span>${md(c)}</span>`).join('')}</p>` : `<p>${md(r)}</p>`).join('')}</div></aside>`),
     cards(b) {
-      const el = h(`<section class="ex"><h4>${md(b.t || 'Chạm vào thẻ để nghe và xem nghĩa')}</h4><div class="cards">${b.items.map(([w, vi, i]) => `<button type="button" class="card">${pic(i)}<b>${esc(w)}</b><span>${esc(vi)}</span></button>`).join('')}</div></section>`);
+      const el = h(`<section class="ex"><h4>${md(b.t || 'Tap a card to hear the word and see its meaning')}</h4><div class="cards">${b.items.map(([w, vi, i]) => `<button type="button" class="card">${pic(i)}<b>${esc(w)}</b><span>${esc(vi)}</span></button>`).join('')}</div></section>`);
       el.querySelectorAll('.card').forEach((c, k) => c.onclick = () => { c.classList.toggle('flip'); Media.say(b.items[k][0]); });
       return el;
     },
     talk(b, key) {
       const who = [...new Set(b.lines.map(l => l[0]))];
-      const el = h(`<section class="ex talk"><h4>${md(b.t)}</h4><p class="roles">Đóng vai: ${who.map(w => `<button type="button" class="chip" aria-pressed="false">${esc(w)}</button>`).join('')}<button type="button" class="btn ghost playall">Nghe cả đoạn</button></p><div class="chat">${b.lines.map(([w, t]) => `<div class="msg m${who.indexOf(w) % 2}" data-w="${esc(w)}"><b>${esc(w)}</b><button type="button">${esc(t)}</button></div>`).join('')}</div></section>`);
+      const el = h(`<section class="ex talk"><h4>${md(b.t)}</h4><p class="roles">Play the part of: ${who.map(w => `<button type="button" class="chip" aria-pressed="false">${esc(w)}</button>`).join('')}<button type="button" class="btn ghost playall">Play the whole conversation</button></p><div class="chat">${b.lines.map(([w, t]) => `<div class="msg m${who.indexOf(w) % 2}" data-w="${esc(w)}"><b>${esc(w)}</b><button type="button">${esc(t)}</button></div>`).join('')}</div></section>`);
       const ms = [...el.querySelectorAll('.msg')];
       ms.forEach((m, i) => m.lastElementChild.onclick = () => { m.classList.remove('hide'); Media.say(b.lines[i][1]); });
       el.querySelectorAll('.roles .chip').forEach(c => c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; el.querySelectorAll('.roles .chip').forEach(x => x.setAttribute('aria-pressed', on && x === c)); ms.forEach(m => m.classList.toggle('hide', on && m.dataset.w === c.textContent)); App.save(key, { done: 1 }); });
@@ -160,25 +191,25 @@ const Ex = (() => {
       return el;
     },
     speak(b, key) {
-      const el = h(`<section class="ex speak"><h4>${md(b.t)}</h4><ul>${b.items.map(q => `<li>${pic('speech-balloon')}<button type="button">${esc(q)}</button></li>`).join('')}</ul>${b.hint ? `<details><summary>Gợi ý trả lời</summary><p>${md(b.hint)}</p></details>` : ''}</section>`);
+      const el = h(`<section class="ex speak"><h4>${md(b.t)}</h4><ul>${b.items.map(q => `<li>${pic('speech-balloon')}<button type="button">${esc(q)}</button></li>`).join('')}</ul>${b.hint ? `<details><summary>Ideas for your answer</summary><p>${md(b.hint)}</p></details>` : ''}</section>`);
       el.querySelectorAll('li button').forEach((x, i) => x.onclick = () => Media.say(b.items[i]));
-      const d = h('<button class="btn">Mình nói xong rồi</button>'); const mark = () => { d.textContent = 'Đã luyện nói'; d.classList.add('done'); };
+      const d = h('<button class="btn">I’ve said it</button>'); const mark = () => { d.textContent = 'Done'; d.classList.add('done'); };
       if (App.saved(key)?.done) mark(); d.onclick = () => { mark(); App.save(key, { done: 1 }); };
       el.append(Media.recorder(), d);
       return el;
     },
     write(b, key) {
-      const el = h(`<section class="ex"><h4>${md(b.t)}</h4><textarea rows="6" placeholder="${esc(b.start)}" aria-label="Bài viết"></textarea><p class="wc"></p><details><summary>Xem bài mẫu</summary><p>${md(b.model)}</p></details></section>`);
-      const t = el.querySelector('textarea'), w = el.querySelector('.wc'), n = () => { const c = t.value.trim().split(/\s+/).filter(Boolean).length; w.textContent = c ? `${c} từ, đã tự lưu` : ''; return c; };
+      const el = h(`<section class="ex"><h4>${md(b.t)}</h4><textarea rows="6" placeholder="${esc(b.start)}" aria-label="Your text"></textarea><p class="wc"></p><details><summary>See an example</summary><p>${md(b.model)}</p></details></section>`);
+      const t = el.querySelector('textarea'), w = el.querySelector('.wc'), n = () => { const c = t.value.trim().split(/\s+/).filter(Boolean).length; w.textContent = c ? `${c} words, saved` : ''; return c; };
       t.value = App.saved(key)?.v || ''; n(); t.oninput = () => App.save(key, { v: t.value, done: n() >= 8 ? 1 : 0 });
       return el;
     },
     read(b) {
-      const el = h(`<article class="read"><h4>${md(b.t)}</h4><p>${b.text.split(/(?<=[.!?]) /).map(s => `<button type="button">${esc(s)}</button>`).join(' ')}</p><small>Chạm vào câu để nghe đọc</small></article>`);
+      const el = h(`<article class="read"><h4>${md(b.t)}</h4><p>${b.text.split(/(?<=[.!?]) /).map(s => `<button type="button">${esc(s)}</button>`).join(' ')}</p><small>Tap a sentence to hear it</small></article>`);
       el.querySelectorAll('button').forEach(x => x.onclick = () => Media.say(x.textContent));
       return el;
     },
-    figs: b => h(`<div class="figs n${b.ids.length}">${b.ids.map(i => photo(i)).join('')}</div>`),
+    figs: b => { const el = h(`<div class="figs n${b.ids.length}">${b.ids.map(i => `<button type="button" aria-label="Make the picture bigger">${photo(i)}</button>`).join('')}</div>`); el.querySelectorAll('button').forEach(x => x.onclick = () => zoom(x.firstElementChild)); return el; },
     audio: b => Media.audio(b.id, b.c),
     video: b => Media.video(b.id, b.c),
   };
